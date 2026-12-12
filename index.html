@@ -818,6 +818,7 @@ const roleName=r=>r==='admin'?'Administrador':r==='client'?'Cliente':'Profission
 const initials=n=>esc((n||'?').trim().charAt(0).toUpperCase());
 
 let AUTH_NEXT='';
+function waHTML(){const n=bizWa();return n?`<a href="${waLink(n,'Olá! Esqueci minha senha de acesso ao agendamento. Pode me ajudar a redefinir?')}" target="_blank" rel="noopener" style="color:#1fa855;text-decoration:underline;font-weight:600">WhatsApp</a>`:'WhatsApp'}
 const isClientMode=()=>CLOUD&&!!ME&&ME.role==='client';
 const firstName=n=>String(n||'').trim().split(/\s+/)[0];
 function authBtn(first){
@@ -845,7 +846,7 @@ function renderLogin(mode='login',staffOnly=false){
  `<form id="lf"><label class="f"><span>E-mail</span><input name="email" type="email" autocomplete="username" placeholder="voce@email.com" required></label>
  <label class="f"><span>Senha</span><input name="password" type="password" autocomplete="current-password" placeholder="Sua senha" required></label>
  <button class="btn block lg" type="submit">Entrar</button></form>`}
- ${CLOUD?(staffOnly?'':`<p class="mut sm" style="margin:14px 0 0">Esqueceu a senha? Fale com o studio pelo WhatsApp para redefinir.</p>`):`<div class="demo"><b>Modo demonstração</b> (dados só neste navegador)<br>Administrador: <code class="k">admin@demo.com</code> / <code class="k">admin123</code><br>Profissional: <code class="k">pro@demo.com</code> / <code class="k">pro123</code></div>`}</div>`;
+ ${CLOUD?(staffOnly?'':`<p class="mut sm" style="margin:14px 0 0">Esqueceu a senha? Fale com o studio pelo ${waHTML()} para redefinir.</p>`):`<div class="demo"><b>Modo demonstração</b> (dados só neste navegador)<br>Administrador: <code class="k">admin@demo.com</code> / <code class="k">admin123</code><br>Profissional: <code class="k">pro@demo.com</code> / <code class="k">pro123</code></div>`}</div>`;
  const lf=$('#lf'),rf=$('#rf');
  if(lf)lf.onsubmit=async e=>{e.preventDefault();const f=e.target.elements,b=$('button',e.target);b.disabled=true;
   try{await login(f.email.value,f.password.value)}catch(err){toast(err.message||'Não foi possível entrar','bad');f.password.value='';b.disabled=false}};
