@@ -233,6 +233,8 @@ code.k{background:var(--soft);border-radius:6px;padding:1px 6px;font-size:12px}
 .rcpt{background:#e1f5e9;color:#17783f;border-radius:99px;padding:2px 9px;font-size:11px;font-weight:700;white-space:nowrap}[data-theme=dark] .rcpt{background:#12301f;color:#6fd69a}
 .paycard{border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:14px}.paycard h3{font-size:16px;margin:0 0 10px}.paycard .proofbox{margin-bottom:0}
 .book>.box{background:var(--soft);border-radius:14px;padding:14px 16px;margin:12px 0;font-size:14px}.book>.box div{display:flex;justify-content:space-between;gap:12px;padding:3px 0}
+.warnbox{background:#fff3d9;color:#7a4b00;border:1px solid #f0c36d;border-radius:12px;padding:12px 14px;margin:12px 0;font-size:14px;line-height:1.45;text-align:left}[data-theme=dark] .warnbox{background:#3a2c0a;color:#f0c36d;border-color:#6b4f12}
+.mri{flex-wrap:wrap}.mri .tx{min-width:0;flex:1 1 140px}.racts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto}@media(max-width:560px){.mri .racts{flex-basis:100%;margin-left:0}}
 </style>
 <script>
 'use strict';
@@ -1044,13 +1046,42 @@ async function loadMy(){MY=null;try{MY=(await api('my_appts')).items}catch(e){MY
 function accountView(){
  if(!ME)return '';
  const up=(MY||[]).filter(a=>a.date>=todayISO()&&!['cancelado','faltou','concluido'].includes(a.status)),past=(MY||[]).filter(a=>!up.includes(a));
- const row=a=>`<div class="ri"><div class="tm">${hm(a.start)}<small>${fmtShort(a.date).slice(0,5)}</small></div><div class="tx"><b>${esc(a.serviceName)}</b><span>${money(a.price)}${a.deposit>0?' · sinal '+money(a.deposit):''}${a.nfiles?' · comprovante enviado':''}</span></div>${a.status==='pendente'&&!a.nfiles?`<button class="btn sm soft" type="button" data-act="myProof" data-id="${a.id}" data-tok="${a.token}">📎 Anexar comprovante</button>`:''}${badge(a.status)}</div>`;
+ const row=a=>`<div class="ri mri"><div class="tm">${hm(a.start)}<small>${fmtShort(a.date).slice(0,5)}</small></div><div class="tx"><b>${esc(a.serviceName)}</b><span>${money(a.price)}${a.deposit>0?' · sinal '+money(a.deposit):''}${a.nfiles?' · comprovante enviado':''}</span></div><div class="racts">${a.status==='pendente'&&!a.nfiles?`<button class="btn sm soft" type="button" data-act="myProof" data-id="${a.id}" data-tok="${a.token}">📎 Anexar comprovante</button>`:''}${badge(a.status)}${canCancel(a)?`<button class="btn sm ghost" type="button" data-act="cancelMy" data-id="${a.id}">Cancelar</button>`:''}</div></div>`;
  return `<a class="back" href="#/">‹ Voltar ao site</a><div class="pg"><h1>Olá, ${esc(firstName(ME.name))}!</h1>
  <div class="panel" style="box-shadow:none;border:1px solid var(--line)"><p style="margin:0 0 4px"><b>${esc(ME.name)}</b></p><p class="mut sm" style="margin:0">WhatsApp +${esc(ME.ddi||'55')} ${esc(ME.phone||'')}<br>${esc(ME.email)}</p>
  <div class="tools" style="margin:14px 0 0"><button class="btn sm soft" type="button" data-act="account">Editar dados / senha / tema</button><button class="btn sm ghost" type="button" data-act="logout">Sair</button></div></div>
  <h3 style="margin:22px 0 10px">Meus agendamentos</h3>${MY===null?'<p class="empty">Carregando…</p>':!MY.length?'<p class="empty">Você ainda não tem agendamentos. <a class="lnk" href="#/">Escolher um serviço</a></p>':`${up.length?up.map(row).join(''):'<p class="mut sm">Nenhum horário futuro.</p>'}${past.length?`<h4 style="margin:18px 0 8px" class="mut">Anteriores</h4>${past.map(row).join('')}`:''}`}</div>`;
 }
+const hoursUntil=a=>{const[y,m,d]=a.date.split('-').map(Number);return (new Date(y,m-1,d,Math.floor(a.start/60),a.start%60)-bizDate())/36e5};
+const canCancel=a=>['pendente','confirmado'].includes(a.status)&&hoursUntil(a)>0;
+function waCancelMsg(a,refund){
+ const base=`Olá! Sou ${ME.name} e cancelei meu agendamento de ${a.serviceName} marcado para ${fmtDate(a.date)} às ${hm(a.start)}.`;
+ return refund?`${base}\nGostaria de solicitar o reembolso do pagamento adiantado (${money(a.deposit)}). Pode me orientar?`:`${base}\nObrigada!`;
+}
+function overlay(html,onClick){const ov=document.createElement('div');ov.className='ov';ov.style.zIndex=150;ov.innerHTML=`<div class="modal" style="max-width:440px"><div class="m-b" style="padding-top:26px">${html}</div></div>`;ov.onclick=e=>{const b=e.target.closest('[data-r]');if(b){onClick(b.dataset.r,ov)}};document.body.appendChild(ov);return ov}
+const alertBox=t=>`<div class="warnbox">⚠️ ${t}</div>`;
+function cancelDialog(a){
+ const h=hoursUntil(a),late=h<24,dep=a.deposit>0;
+ overlay(`<h3 style="margin-bottom:6px">Cancelar agendamento?</h3><p class="mut" style="margin:0"><b>${esc(a.serviceName)}</b><br>${fmtDate(a.date)} · ${hm(a.start)}</p>
+  ${late?alertBox(`Faltam menos de 24 horas para o seu horário. ${dep?`Por isso, <b>você não poderá receber o reembolso do pagamento adiantado (${money(a.deposit)})</b>.`:'O cancelamento será registrado.'}`):(dep?`<p class="sm" style="background:var(--soft);border-radius:12px;padding:12px 14px">Como faltam mais de 24 horas, você poderá <b>solicitar o reembolso do pagamento adiantado</b> pelo WhatsApp do studio na próxima tela.</p>`:'')}
+  <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px"><button class="btn ghost" data-r="0">Voltar</button><button class="btn danger" data-r="1">Cancelar agendamento</button></div>`,async(r,ov)=>{
+  if(r!=='1'){ov.remove();return}
+  const b=$('[data-r="1"]',ov);b.disabled=true;b.textContent='Cancelando…';
+  try{const j=await api('cancel_appt',{id:a.id});ov.remove();const it=(MY||[]).find(x=>x.id===a.id);if(it)it.status='cancelado';cancelDone(a,j);renderShop()}
+  catch(e){toast(e.message||'Não foi possível cancelar','bad');ov.remove();loadMy()}
+ });
+}
+function cancelDone(a,j){
+ const wa=bizWa(),refund=j.refundable,msg=waCancelMsg(a,refund),url=wa?waLink(wa,msg):'';
+ overlay(`<div style="text-align:center"><div class="ok-ic" style="margin:0 auto 10px">✓</div><h3 style="margin-bottom:6px">Agendamento cancelado</h3>
+  ${j.late&&a.deposit>0?alertBox(`Como faltavam menos de 24 horas, <b>não é possível receber o reembolso do pagamento adiantado (${money(a.deposit)})</b>. Se quiser, avise o studio do cancelamento pelo WhatsApp.`):''}
+  ${refund?`<p class="mut" style="margin:6px 0 0">Para pedir o reembolso, envie a mensagem pronta ao studio pelo WhatsApp.</p>`:(!j.late||!a.deposit?'<p class="mut" style="margin:6px 0 0">Tudo certo! Você pode avisar o studio pelo WhatsApp, se quiser.</p>':'')}
+  ${url?`<a class="btn wa block lg" style="margin-top:14px" target="_blank" rel="noopener" href="${esc(url)}">${refund?'Solicitar reembolso no WhatsApp':'Avisar o cancelamento no WhatsApp'}</a>`:`<p class="sm mut" style="margin-top:14px">${refund?'Fale com o studio para solicitar o reembolso.':''}</p>`}
+  <button class="btn ghost block" style="margin-top:8px" data-r="0">Fechar</button></div>`,(r,ov)=>ov.remove());
+ if(url&&refund)setTimeout(()=>{try{window.open(url,'_blank','noopener')}catch(e){}},300);
+}
 const AACT_AUTH={
+ cancelMy(t){const a=(MY||[]).find(x=>x.id===t.dataset.id);if(a)cancelDialog(a)},
  authTab(t){renderLogin(t.dataset.v)},
  async myProof(t){const fs=await pickFiles({multiple:false,accept:'image/*,application/pdf'});try{for(const f of fs){let blob=f;if((f.type||'').startsWith('image/'))try{blob=await resizeImg(f,1600)}catch(e){}if(blob.size>3.2*1024*1024)throw new Error('Arquivo muito grande (máximo 3 MB).');await api('proof',{id:t.dataset.id,token:t.dataset.tok,name:f.name,mime:blob.type||f.type,data:await blobToB64(blob)})}if(fs.length){toast('Comprovante enviado!','ok');loadMy()}}catch(e){toast(e.message||'Não foi possível enviar','bad')}},
  newUser(){if(USERS)editUser()},editUser(t){editUser(t.dataset.id)},account(){accountModal()},logout(){logout()}
@@ -1526,7 +1557,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.st){const a=state.appts.find(x=>x.id===t.dataset.st);a.status=t.value;save();toast('Status atualizado','ok');render()}});
 document.addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.sid){d.open?ED.open.add(d.dataset.sid):ED.open.delete(d.dataset.sid)}},true);
 document.addEventListener('submit',e=>{if(e.target.id==='bf'){e.preventDefault();submitBooking(e.target)}});
-window.addEventListener('hashchange',route);
+window.addEventListener('hashchange',()=>{if(state)route()});
 window.addEventListener('resize',()=>{if(ui.mode==='admin'&&ui.page==='site')prevSoon()});
 window.addEventListener('beforeunload',e=>{if(CLOUD&&ME&&(SYNC.timer||SYNC.busy)){e.preventDefault();e.returnValue=''}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&CLOUD&&ME&&SYNC.timer){clearTimeout(SYNC.timer);SYNC.timer=null;syncNow()}});
