@@ -1,0 +1,11 @@
+{
+  "name": "agenda-maquiagem",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Sistema de agendamento de maquiagem — site + painel + API (Vercel) + banco (Neon)",
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.0"
+  }
+}
