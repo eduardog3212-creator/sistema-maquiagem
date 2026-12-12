@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS services (
   photos       jsonb          NOT NULL DEFAULT '[]'::jsonb,
   active       boolean        NOT NULL DEFAULT true,
   sort_order   integer        NOT NULL DEFAULT 0,
+  card_url     text           NOT NULL DEFAULT '',
   created_at   timestamptz    NOT NULL DEFAULT now(),
   updated_at   timestamptz    NOT NULL DEFAULT now()
 );
@@ -166,3 +167,4 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS phone text;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ddi text NOT NULL DEFAULT '55';
 ALTER TABLE appointments ADD COLUMN IF NOT EXISTS user_id text;
 CREATE INDEX IF NOT EXISTS appointments_user_idx ON appointments (user_id);
+ALTER TABLE services ADD COLUMN IF NOT EXISTS card_url text NOT NULL DEFAULT '';
