@@ -1,6 +1,6 @@
 # Agenda de Maquiagem — Vercel + Neon
 
-Site de agendamento com painel da profissional, editor completo do site e login por perfil..
+Site de agendamento com painel da profissional, editor completo do site e login por perfil.
 
 - **Administrador**: Área da profissional + Editor do site + Usuários.
 - **Profissional**: somente a Área da profissional (agenda, clientes, serviços, financeiro…).
