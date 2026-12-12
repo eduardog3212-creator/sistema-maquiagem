@@ -9,9 +9,11 @@ CREATE TABLE IF NOT EXISTS users (
   name           text        NOT NULL,
   email          text        NOT NULL,
   password_hash  text        NOT NULL,
-  role           text        NOT NULL DEFAULT 'professional' CHECK (role IN ('admin','professional')),
+  role           text        NOT NULL DEFAULT 'professional' CHECK (role IN ('admin','professional','client')),
   theme          text        NOT NULL DEFAULT 'auto'         CHECK (theme IN ('auto','light','dark')),
   active         boolean     NOT NULL DEFAULT true,
+  phone          text,
+  ddi            text        NOT NULL DEFAULT '55',
   last_login_at  timestamptz,
   created_at     timestamptz NOT NULL DEFAULT now()
 );
@@ -94,6 +96,7 @@ CREATE TABLE IF NOT EXISTS appointments (
   source         text           NOT NULL DEFAULT 'manual',
   files          jsonb          NOT NULL DEFAULT '[]'::jsonb,
   public_token   text,
+  user_id        text,
   created_at     timestamptz    NOT NULL DEFAULT now(),
   updated_at     timestamptz    NOT NULL DEFAULT now()
 );
@@ -157,3 +160,9 @@ CREATE TABLE IF NOT EXISTS activity_log (
   created_at  timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS activity_log_created_idx ON activity_log (created_at DESC);
+
+-- Contas de clientes (agendamento): adições idempotentes para bancos criados antes desta versão
+ALTER TABLE users ADD COLUMN IF NOT EXISTS phone text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS ddi text NOT NULL DEFAULT '55';
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS user_id text;
+CREATE INDEX IF NOT EXISTS appointments_user_idx ON appointments (user_id);

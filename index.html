@@ -319,7 +319,7 @@ async function gcFiles(){
 
 /* ================= estado ================= */
 let state=null,saveT=null;
-function save(){if(CLOUD){if(ME)queueSync();return}clearTimeout(saveT);saveT=setTimeout(()=>DB.put('kv','state',state).catch(console.error),100)}
+function save(){if(CLOUD){if(ME&&ME.role!=='client')queueSync();return}clearTimeout(saveT);saveT=setTimeout(()=>DB.put('kv','state',state).catch(console.error),100)}
 function defaults(){
  const days={};for(let i=0;i<7;i++)days[i]={on:i>=1&&i<=6,start:540,end:1080,brk:false,bs:720,be:780};
  return{v:1,
@@ -504,7 +504,7 @@ function snapshotAll(){const w=wire();SYNC.snap={};for(const c in w){SYNC.snap[c
 function setSyncState(kind,msg){const e=$('#sync');if(!e)return;e.className='syncchip'+(kind==='error'?' err':'');e.textContent=kind==='saving'?'Salvando…':kind==='saved'?'✓ Tudo salvo no Neon':kind==='error'?'⚠ '+(msg||'Erro ao salvar')+' — tentando de novo':''}
 function queueSync(){clearTimeout(SYNC.timer);SYNC.timer=setTimeout(()=>{SYNC.timer=null;syncNow()},350);setSyncState('saving')}
 async function syncNow(){
- if(!CLOUD||!ME)return;
+ if(!CLOUD||!ME||ME.role==='client')return;
  if(SYNC.busy){SYNC.again=true;return}
  const w=wire(),ups={},dels={};let n=0;
  for(const c in w){const cur={};w[c].forEach(r=>cur[r.id]=r);const sn=SYNC.snap[c]||{};
@@ -527,7 +527,7 @@ function sessionExpired(){toast('Sua sessão expirou. Entre novamente.','bad');M
 function mergeList(local,server){const m=new Map(local.map(x=>[x.id,x]));const out=server.map(s=>{const l=m.get(s.id);if(l){Object.keys(l).forEach(k=>delete l[k]);Object.assign(l,s);return l}return s});local.length=0;local.push(...out)}
 const REFRESH_PAGES=['dash','agenda','appts','clients','services','finance','gallery'];
 async function pollServer(){
- if(!CLOUD||!ME||ui.mode!=='admin'||SYNC.busy||SYNC.timer||document.hidden||$('#modals').children.length)return;
+ if(!CLOUD||!ME||ME.role==='client'||ui.mode!=='admin'||SYNC.busy||SYNC.timer||document.hidden||$('#modals').children.length)return;
  try{
   const j=await api('bootstrap');if(!j.me){sessionExpired();return}
   if(SYNC.busy||SYNC.timer)return;
@@ -577,14 +577,18 @@ function route(){
  }
  const[path,qs]=hash.replace(/^#\/?/,'').split('?'),p=path.split('/');
  if(p[0]==='admin'){
-  if(!ME)return renderLogin();
+  if(!ME)return renderLogin('login',true);
+  if(ME.role==='client'){toast('Esta área é só para a equipe.','bad');location.hash='#/conta';return}
   const ok=allowedPages();let pg=p[1]||'dash';
   if(!ok.includes(pg)){toast('Você não tem acesso a essa área.','bad');pg='dash';history.replaceState(null,'','#/admin/dash')}
   ui.mode='admin';ui.page=pg;
  }else{
+  if(p[0]==='entrar'||p[0]==='cadastro'){if(!CLOUD){location.hash='#/';return}if(ME&&ME.role==='client'){location.hash=AUTH_NEXT||'#/';return}return renderLogin(p[0]==='cadastro'?'register':'login')}
+  if(p[0]==='conta'){if(!CLOUD){location.hash='#/';return}if(!ME){AUTH_NEXT='#/conta';return renderLogin('login')}}
   ui.mode='shop';shop.preview=!!(qs&&qs.includes('preview')&&ME&&ME.role==='admin'&&state.siteDraft);
   if(p[0]==='s'&&p[1]&&svc(p[1])){if(shop.serviceId!==p[1]){Object.assign(shop,{serviceId:p[1],date:null,slot:null,step:'pick',done:null,calOpen:false,form:{}})}shop.view='service'}
   else if(p[0]==='p'&&p[1]){shop.view='page';shop.pageSlug=p[1]}
+  else if(p[0]==='conta'){shop.view='account';loadMy()}
   else shop.view='home';
  }
  render();window.scrollTo(0,0);
@@ -622,7 +626,7 @@ function headHTML(s){
  const p=state.profile,h=s.header,av=h.logo?`<img class="logo" src="${URLS[h.logo.id]||''}" alt="${esc(p.name)}">`:`<div class="av">${p.avatar?`<img src="${URLS[p.avatar.id]||''}" alt="">`:esc((p.name||'?')[0])}</div>`;
  return `${p.cover?`<div class="cover" style="background-image:url('${URLS[p.cover.id]||''}')"></div>`:''}<div class="s-head"><div class="wrap"><a href="#/" style="display:flex;gap:14px;align-items:center">${av}${h.logo?'':`<div>${h.showHandle?`<b>${esc(p.handle||p.name)}</b>`:`<b>${esc(p.name)}</b>`}${h.showLegal?`<small>${esc(p.legal||'')}</small>`:''}</div>`}</a>
  <nav class="s-nav">${h.menu.map(m=>`<a href="${esc(safeUrl(m.url))}"${linkAttrs(m.url)}>${esc(m.label)}</a>`).join('')}</nav>
- ${h.showCnpj&&p.cnpj?`<div class="cnpj" style="margin-left:${h.menu.length?'12px':'auto'}">CNPJ<br>${esc(p.cnpj)}</div>`:''}${h.showTheme?`<button class="tbtn" style="${h.menu.length||(h.showCnpj&&p.cnpj)?'':'margin-left:auto'}" data-act="theme" title="Modo claro / escuro" aria-label="Alternar modo claro/escuro">${themeIcon()}</button>`:''}</div></div>`;
+ ${h.showCnpj&&p.cnpj?`<div class="cnpj" style="margin-left:${h.menu.length?'12px':'auto'}">CNPJ<br>${esc(p.cnpj)}</div>`:''}${h.showTheme?`<button class="tbtn" style="${h.menu.length||(h.showCnpj&&p.cnpj)?'':'margin-left:auto'}" data-act="theme" title="Modo claro / escuro" aria-label="Alternar modo claro/escuro">${themeIcon()}</button>`:''}${authBtn(!(h.menu.length||(h.showCnpj&&p.cnpj))&&!h.showTheme)}</div></div>`;
 }
 function heroHTML(s){
  const h=s.hero;if(!h.on)return '';const img=h.image?URLS[h.image.id]:'';
@@ -665,7 +669,7 @@ function pageView(s){const pg=s.pages.find(x=>x.slug===shop.pageSlug&&x.on);
  return `<div class="wrap"><a class="back" href="#/">‹ Voltar</a>${pg?`<div class="pg"><h1>${esc(pg.title)}</h1><div class="rich">${fmtText(pg.body)}</div></div>`:'<p class="empty">Página não encontrada.</p>'}</div>`}
 function shopInner(){
  const s=SITE();
- const body=shop.view==='service'&&svc(shop.serviceId)?`<div class="wrap">${serviceView()}</div>`:shop.view==='page'?pageView(s):`${heroHTML(s)}<div class="wrap">${state.profile.bio&&!s.sections.some(x=>x.type==='about'&&x.on)?`<p class="mut" style="margin:26px 0 -14px;max-width:640px;white-space:pre-line">${esc(state.profile.bio)}</p>`:''}${s.sections.map(renderSection).join('')}</div>`;
+ const body=shop.view==='service'&&svc(shop.serviceId)?`<div class="wrap">${serviceView()}</div>`:shop.view==='page'?pageView(s):shop.view==='account'?`<div class="wrap">${accountView()}</div>`:`${heroHTML(s)}<div class="wrap">${state.profile.bio&&!s.sections.some(x=>x.type==='about'&&x.on)?`<p class="mut" style="margin:26px 0 -14px;max-width:640px;white-space:pre-line">${esc(state.profile.bio)}</p>`:''}${s.sections.map(renderSection).join('')}</div>`;
  return `${annHTML(s)}${headHTML(s)}${body}${footHTML(s)}`;
 }
 function renderShop(){
@@ -716,15 +720,17 @@ function calPop(avail){
 }
 function depBox(s){return s.deposit>0?`<details class="depbox"><summary>ⓘ Pagamento adiantado <b>${money(s.deposit)}</b></summary><p>${esc(state.profile.pixInfo)}</p>${state.profile.pix?`<p>Chave PIX:</p><div class="pix"><span>${esc(state.profile.pix)}</span></div>`:''}</details>`:''}
 function bookData(s){
- const f=shop.form,B=BK(),max=Math.min(500,Math.max(20,+B.noteMax||128));
+ const f=shop.form,B=BK(),max=Math.min(500,Math.max(20,+B.noteMax||128)),cli=isClientMode();
+ if(CLOUD&&!ME)return `<h2>Entre para reservar</h2><p class="mut">Crie sua conta ou entre na sua para concluir o agendamento.</p><a class="btn block lg" href="#/cadastro" data-next="1">Criar conta</a><p style="text-align:center"><a class="lnk" href="#/entrar">Já tenho conta</a></p>`;
  return `<h2>${esc(B.titleData)}</h2>
  <div class="sumchip"><b>${fmtDate(shop.date)}</b><br>${hm(shop.slot)} – ${hm(shop.slot+s.duration)}<button type="button" class="lnk" data-act="backPick">${esc(B.btnChange)}</button></div>
  <form id="bf" novalidate>
  <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
- <label class="f"><span>Nome</span><input name="name" placeholder="Digite seu nome completo" value="${esc(f.name)}" autocomplete="name"></label>
+ ${cli?`<div class="sumchip" style="margin-top:-4px"><b>${esc(ME.name)}</b><br>WhatsApp +${esc(ME.ddi||'55')} ${esc(ME.phone||'')}<br>${esc(ME.email)}<button type="button" class="lnk" data-act="logoutShop">Não sou eu</button></div>`:` <label class="f"><span>Nome</span><input name="name" placeholder="Digite seu nome completo" value="${esc(f.name)}" autocomplete="name"></label>
  <div class="row2"><label class="f"><span>DDI</span><select name="ddi">${DDIS.map(d=>`<option value="${d[0]}" ${(f.ddi||'55')===d[0]?'selected':''}>${d[1]} +${d[0]}</option>`).join('')}</select></label>
  <label class="f"><span>Telefone</span><input name="phone" inputmode="tel" placeholder="(00) 00000-0000" value="${esc(f.phone)}" autocomplete="tel"></label></div>
  <label class="f"><span>E-mail${B.requireEmail?'':' (opcional)'}</span><input name="email" type="email" placeholder="seunome@provedor.com" value="${esc(f.email)}" autocomplete="email"></label>
+`}
  <label class="f"><span>${esc(B.noteLabel)}</span><textarea name="note" maxlength="${max}" rows="3" placeholder="Escreva aqui (máx. ${max} caracteres)">${esc(f.note)}</textarea><small class="cnt">${(f.note||'').length}/${max}</small></label>
  ${depBox(s)}
  ${B.requireTerms?`<label class="terms f"><input type="checkbox" name="terms" ${f.terms?'checked':''}><span>${esc(B.termsText)}</span></label>`:''}
@@ -753,15 +759,15 @@ async function submitBooking(form){
  if(booking)return;
  const s=svc(shop.serviceId),f=shop.form,B=BK();
  [...form.querySelectorAll('.f')].forEach(x=>x.classList.remove('inv'));
- const bad=[];if(!f.name||f.name.trim().length<3)bad.push('name');if(digits(f.phone).length<8)bad.push('phone');
- if(B.requireEmail?!/^\S+@\S+\.\S+$/.test(f.email||''):(f.email&&!/^\S+@\S+\.\S+$/.test(f.email)))bad.push('email');
+ const cli=isClientMode(),bad=[];if(!cli){if(!f.name||f.name.trim().length<3)bad.push('name');if(digits(f.phone).length<8)bad.push('phone');
+ if(B.requireEmail?!/^\S+@\S+\.\S+$/.test(f.email||''):(f.email&&!/^\S+@\S+\.\S+$/.test(f.email)))bad.push('email')}
  if(B.requireTerms&&!f.terms)bad.push('terms');
  if(bad.length){bad.forEach(n=>form.elements[n].closest('.f').classList.add('inv'));toast(bad.includes('terms')&&bad.length===1?'Aceite as condições para continuar':'Confira os campos destacados','bad');return}
- const ddi=f.ddi||'55',ph=maskPhone(f.phone,ddi);
+ const ddi=f.ddi||'55',ph=maskPhone(f.phone||'',ddi);
  booking=true;const btn=form.querySelector('[type=submit]');if(btn){btn.disabled=true;btn.textContent='Enviando…'}
  try{
   if(CLOUD){
-   const id=uid(),j=await api('book',{id,serviceId:s.id,date:shop.date,start:shop.slot,name:f.name.trim(),ddi,phone:ph,email:(f.email||'').trim(),note:(f.note||'').trim(),website:f.website||''});
+   const id=uid(),j=await api('book',{id,serviceId:s.id,date:shop.date,start:shop.slot,...(cli?{}:{name:(f.name||'').trim(),ddi,phone:ph,email:(f.email||'').trim()}),note:(f.note||'').trim(),website:f.website||''});
    state.appts=state.appts.filter(x=>x.id!==j.appt.id);state.appts.push(j.appt);shop.done=j.appt.id;shop.doneToken=j.token;
   }else{
    if(!slotsFor(shop.date,s).includes(shop.slot)){toast('Esse horário acabou de ser ocupado. Escolha outro.','bad');shop.step='pick';shop.slot=null;renderBook();return}
@@ -773,7 +779,8 @@ async function submitBooking(form){
   shop.step='done';renderBook();window.scrollTo({top:0,behavior:'smooth'});
  }catch(e){
   toast(e.message||'Não foi possível enviar. Tente de novo.','bad');
-  if(e.code==='slot_taken'){await refreshPublic();shop.step='pick';shop.slot=null;renderBook()}
+  if(e.status===401){ME=null;AUTH_NEXT='#/s/'+shop.serviceId;location.hash='#/entrar'}
+  else if(e.code==='slot_taken'){await refreshPublic();shop.step='pick';shop.slot=null;renderBook()}
   else if(btn){btn.disabled=false;btn.textContent=B.btnConfirm}
  }finally{booking=false}
 }
@@ -786,7 +793,10 @@ const SACT={
  pickDate(t){shop.date=t.dataset.v;shop.slot=null;shop.calOpen=false;renderBook();afterBook()},
  stripL(){$('.strip').scrollBy({left:-240,behavior:'smooth'})},stripR(){$('.strip').scrollBy({left:240,behavior:'smooth'})},
  slot(t){shop.slot=+t.dataset.v;renderBook()},
- toData(){if(shop.slot!=null){shop.step='data';renderBook()}},
+ toData(){if(shop.slot==null)return;
+  if(CLOUD&&!ME){AUTH_NEXT='#/s/'+shop.serviceId;toast('Para reservar, crie sua conta ou entre na sua','ok');location.hash='#/cadastro';return}
+  shop.step='data';renderBook()},
+ logoutShop(){logout()},
  backPick(){shop.step='pick';renderBook()},
  copyPix(){copyText(state.profile.pix)},
  ics(){downloadICS(state.appts.find(a=>a.id===shop.done))},
@@ -804,28 +814,66 @@ const SACT={
 const BASE_PAGES=['dash','agenda','appts','services','clients','gallery','finance','hours','settings'];
 const allowedPages=()=>ME&&ME.role==='admin'?[...BASE_PAGES,'site','users']:BASE_PAGES;
 const SESS_KEY='agenda_sess';
-const roleName=r=>r==='admin'?'Administrador':'Profissional';
+const roleName=r=>r==='admin'?'Administrador':r==='client'?'Cliente':'Profissional';
 const initials=n=>esc((n||'?').trim().charAt(0).toUpperCase());
 
-function renderLogin(){
- ui.mode='login';applyThemeVars();document.title='Entrar · '+state.profile.name;
- $('#app').innerHTML=`<div class="authbox"><div style="display:flex;justify-content:flex-end;margin:-8px -8px 0 0"><button class="tbtn" data-act="theme" aria-label="Alternar modo claro/escuro">${themeIcon()}</button></div>
+let AUTH_NEXT='';
+const isClientMode=()=>CLOUD&&!!ME&&ME.role==='client';
+const firstName=n=>String(n||'').trim().split(/\s+/)[0];
+function authBtn(first){
+ if(!CLOUD)return '';const m=first?'margin-left:auto':'margin-left:8px';
+ if(ME&&ME.role==='client')return `<a class="btn sm soft" style="${m}" href="#/conta">👤 ${esc(firstName(ME.name))}</a>`;
+ if(ME)return `<a class="btn sm soft" style="${m}" href="#/admin">Painel</a>`;
+ return `<a class="btn sm" style="${m}" href="#/entrar">Entrar</a>`;
+}
+function renderLogin(mode='login',staffOnly=false){
+ ui.mode='login';applyThemeVars();document.title=(mode==='register'?'Criar conta':'Entrar')+' · '+state.profile.name;
+ const reg=mode==='register'&&CLOUD&&!staffOnly,tabs=CLOUD&&!staffOnly;
+ const hint=AUTH_NEXT.startsWith('#/s/')?`<p class="sm" style="background:var(--soft);border-radius:12px;padding:10px 12px;margin:0 0 14px">Para reservar o seu horário, entre ou crie uma conta. Seu horário escolhido continua guardado.</p>`:'';
+ $('#app').innerHTML=`<div class="authbox"><div style="display:flex;justify-content:space-between;align-items:center;margin:-8px -8px 0 0"><a class="lnk sm" href="#/">‹ Voltar ao site</a><button class="tbtn" data-act="theme" aria-label="Alternar modo claro/escuro">${themeIcon()}</button></div>
  <div class="av">${state.profile.avatar?`<img src="${URLS[state.profile.avatar.id]||''}" alt="">`:initials(state.profile.name)}</div>
- <h2>Área restrita</h2><p class="mut sm" style="margin:0 0 18px">Entre com seu e-mail e senha</p>
- <form id="lf"><label class="f"><span>E-mail</span><input name="email" type="email" autocomplete="username" placeholder="voce@email.com" required></label>
+ <h2>${staffOnly?'Área restrita':esc(state.profile.name)}</h2>
+ ${tabs?`<div class="seg" style="margin:6px 0 16px"><button type="button" data-act="authTab" data-v="login" class="${reg?'':'on'}">Entrar</button><button type="button" data-act="authTab" data-v="register" class="${reg?'on':''}">Criar conta</button></div>`:`<p class="mut sm" style="margin:0 0 18px">Entre com seu e-mail e senha</p>`}
+ ${hint}
+ ${reg?`<form id="rf" novalidate><div class="g2"><label class="f"><span>Nome</span><input name="first" autocomplete="given-name" placeholder="Maria"></label><label class="f"><span>Sobrenome</span><input name="last" autocomplete="family-name" placeholder="Silva"></label></div>
+ <div class="row2"><label class="f"><span>DDI</span><select name="ddi">${DDIS.map(d=>`<option value="${d[0]}" ${d[0]==='55'?'selected':''}>${d[1]} +${d[0]}</option>`).join('')}</select></label><label class="f"><span>WhatsApp</span><input name="phone" inputmode="tel" autocomplete="tel" placeholder="(00) 00000-0000"></label></div>
+ <label class="f"><span>E-mail</span><input name="email" type="email" autocomplete="email" placeholder="voce@email.com"></label>
+ <label class="f"><span>Senha <small>(mín. 8 caracteres)</small></span><input name="password" type="password" autocomplete="new-password"></label>
+ <label class="f"><span>Repita a senha</span><input name="password2" type="password" autocomplete="new-password"></label>
+ <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+ <button class="btn block lg" type="submit">Criar conta e continuar</button></form>`:
+ `<form id="lf"><label class="f"><span>E-mail</span><input name="email" type="email" autocomplete="username" placeholder="voce@email.com" required></label>
  <label class="f"><span>Senha</span><input name="password" type="password" autocomplete="current-password" placeholder="Sua senha" required></label>
- <button class="btn block lg" type="submit">Entrar</button></form>
- ${CLOUD?'':`<div class="demo"><b>Modo demonstração</b> (dados só neste navegador)<br>Administrador: <code class="k">admin@demo.com</code> / <code class="k">admin123</code><br>Profissional: <code class="k">pro@demo.com</code> / <code class="k">pro123</code></div>`}
- <p style="margin-top:16px"><a class="lnk sm" href="#/">‹ Voltar à vitrine</a></p></div>`;
- $('#lf').onsubmit=async e=>{e.preventDefault();const f=e.target.elements,b=$('button',e.target);b.disabled=true;
+ <button class="btn block lg" type="submit">Entrar</button></form>`}
+ ${CLOUD?(staffOnly?'':`<p class="mut sm" style="margin:14px 0 0">Esqueceu a senha? Fale com o studio pelo WhatsApp para redefinir.</p>`):`<div class="demo"><b>Modo demonstração</b> (dados só neste navegador)<br>Administrador: <code class="k">admin@demo.com</code> / <code class="k">admin123</code><br>Profissional: <code class="k">pro@demo.com</code> / <code class="k">pro123</code></div>`}</div>`;
+ const lf=$('#lf'),rf=$('#rf');
+ if(lf)lf.onsubmit=async e=>{e.preventDefault();const f=e.target.elements,b=$('button',e.target);b.disabled=true;
   try{await login(f.email.value,f.password.value)}catch(err){toast(err.message||'Não foi possível entrar','bad');f.password.value='';b.disabled=false}};
- setTimeout(()=>{const i=$('#lf input');i&&i.focus()},30);
+ if(rf){
+  const ph=rf.elements.phone,dd=rf.elements.ddi;ph.addEventListener('input',()=>ph.value=maskPhone(ph.value,dd.value));dd.addEventListener('change',()=>ph.value=maskPhone(ph.value,dd.value));
+  rf.onsubmit=async e=>{e.preventDefault();const f=e.target.elements,b=$('button[type=submit]',e.target);
+   const first=f.first.value.trim(),last=f.last.value.trim(),pd=digits(f.phone.value);
+   if(first.length<2||last.length<2)return toast('Informe nome e sobrenome','bad');
+   if(pd.length<(f.ddi.value==='55'?10:6))return toast('Informe um WhatsApp válido, com DDD','bad');
+   if(!/^\S+@\S+\.\S+$/.test(f.email.value.trim()))return toast('Informe um e-mail válido','bad');
+   if(f.password.value.length<8)return toast('A senha precisa ter 8 ou mais caracteres','bad');
+   if(f.password.value!==f.password2.value)return toast('As senhas não conferem','bad');
+   b.disabled=true;
+   try{const j=await api('register',{firstName:first,lastName:last,ddi:f.ddi.value,phone:f.phone.value,email:f.email.value.trim(),password:f.password.value,website:f.website.value});ME=j.me;await afterAuth()}
+   catch(err){toast(err.message||'Não foi possível criar a conta','bad');b.disabled=false;if(err.code==='exists')setTimeout(()=>{AUTH_NEXT=AUTH_NEXT;renderLogin('login')},900)}};
+ }
+ setTimeout(()=>{const i=$('#lf input,#rf input');i&&i.focus&&i.focus()},30);
+}
+async function afterAuth(){
+ applyUserTheme(ME);const b=await api('bootstrap');state=normalizeState(b.state);if(ME.role!=='client')snapshotAll();
+ toast('Bem-vinda(o), '+firstName(ME.name)+'!','ok');
+ if(ME.role==='client'){const nx=AUTH_NEXT||'#/';AUTH_NEXT='';if(nx.startsWith('#/s/')&&shop.slot!=null)shop.step='data';if(location.hash===nx)route();else location.hash=nx}
+ else{AUTH_NEXT='';location.hash='#/admin/dash';route()}
 }
 function applyUserTheme(u){if(u&&u.theme)lsSet(THEME_KEY,u.theme)}
 async function login(email,pw){
  if(CLOUD){
-  const j=await api('login',{email,password:pw});ME=j.me;applyUserTheme(ME);
-  const b=await api('bootstrap');state=normalizeState(b.state);snapshotAll();
+  const j=await api('login',{email,password:pw});ME=j.me;return afterAuth();
  }else{
   await ensureLocalUsers();
   const h=await pwHash(email,pw),u=state.users.find(x=>x.email.toLowerCase()===email.trim().toLowerCase()&&x.pw===h&&x.active!==false);
@@ -847,8 +895,9 @@ function accountModal(){
  const cur=themePref()||'auto';
  openModal({title:'Minha conta',saveLabel:'Salvar',html:`
  <label class="f"><span>Nome</span><input name="name" value="${esc(ME.name)}"></label>
+ ${ME.role==='client'?`<div class="row2"><label class="f"><span>DDI</span><select name="ddi">${DDIS.map(d=>`<option value="${d[0]}" ${(ME.ddi||'55')===d[0]?'selected':''}>${d[1]} +${d[0]}</option>`).join('')}</select></label><label class="f"><span>WhatsApp</span><input name="phone" value="${esc(ME.phone||'')}" inputmode="tel"></label></div>`:''}
  <label class="f"><span>E-mail</span><input value="${esc(ME.email)}" disabled></label>
- <div class="f"><span>Perfil</span><div><span class="bd blue">${roleName(ME.role)}</span></div></div>
+ <div class="f"><span>Perfil</span><div><span class="bd blue">${ME.role==='client'?'Cliente':roleName(ME.role)}</span></div></div>
  <div class="f"><span>Aparência (só para você)</span><div class="seg" id="acseg">${[['auto','Automático'],['light','Claro'],['dark','Escuro']].map(([k,l])=>`<button type="button" data-th="${k}" class="${cur===k?'on':''}">${l}</button>`).join('')}</div></div>
  <details style="margin-top:6px"><summary style="cursor:pointer;font-weight:700;font-size:14px;margin-bottom:10px">Alterar senha</summary>
  <label class="f"><span>Senha atual</span><input name="cur" type="password" autocomplete="current-password"></label>
@@ -857,13 +906,15 @@ function accountModal(){
  onMount(form,ctx,close){
   $('#acseg').onclick=e=>{const b=e.target.closest('[data-th]');if(!b)return;setTheme(b.dataset.th);$$('#acseg button').forEach(x=>x.classList.toggle('on',x===b))};
   $('#acout').onclick=()=>{close();logout()};
+  if(ME.role==='client'){const p=form.elements.phone,d=form.elements.ddi;p.addEventListener('input',()=>p.value=maskPhone(p.value,d.value))}
  },
  async onSave(form){
   const name=V(form,'name').trim(),cur=V(form,'cur'),nw=V(form,'nw');
   if(!name){toast('Informe o nome','bad');return false}
   if(nw&&nw.length<8){toast('A nova senha precisa de 8 ou mais caracteres','bad');return false}
   try{
-   if(CLOUD){const j=await api('me_update',{name,...(nw?{currentPassword:cur,newPassword:nw}:{})});ME=j.me}
+   if(CLOUD){const cl=ME.role==='client';if(cl&&digits(V(form,'phone')).length<(V(form,'ddi')==='55'?10:6)){toast('Informe um WhatsApp válido, com DDD','bad');return false}
+    const j=await api('me_update',{name,...(cl?{phone:V(form,'phone'),ddi:V(form,'ddi')}:{}),...(nw?{currentPassword:cur,newPassword:nw}:{})});ME=j.me}
    else{const u=state.users.find(x=>x.id===ME.id);u.name=name;if(nw){if(await pwHash(u.email,cur)!==u.pw){toast('Senha atual incorreta','bad');return false}u.pw=await pwHash(u.email,nw)}ME=localMe(u);save()}
    toast('Conta atualizada','ok');
   }catch(e){toast(e.message,'bad');return false}
@@ -883,8 +934,8 @@ function pUsers(){
  if(USERS===null){loadUsers()}
  const L=USERS||[];
  return{title:'Usuários e acessos',actions:`<button class="btn" data-act="newUser">＋ Novo usuário</button>`,body:`
- <div class="panel"><h3>Quem pode entrar</h3><p class="mut sm" style="margin-top:-6px"><b>Administrador</b>: Área da profissional + Editor do site + Usuários. <b>Profissional</b>: somente a Área da profissional (agenda, clientes, serviços…). Cada pessoa escolhe o próprio modo claro/escuro.</p>
- ${USERS===null?'<p class="empty">Carregando…</p>':`<div class="tblw"><table class="tbl"><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Tema</th><th>Último acesso</th><th></th></tr></thead><tbody>${L.map(u=>`<tr data-act="editUser" data-id="${u.id}" style="cursor:pointer"><td><b>${esc(u.name)}</b>${u.id===ME.id?' <span class="mut sm">(você)</span>':''}</td><td>${esc(u.email)}</td><td><span class="bd ${u.role==='admin'?'blue':'mut'}">${roleName(u.role)}</span>${u.active?'':' <span class="bd bad">Inativo</span>'}</td><td>${{auto:'Auto',light:'Claro',dark:'Escuro'}[u.theme||'auto']}</td><td>${esc(u.lastLogin||'—')}</td><td>›</td></tr>`).join('')}</tbody></table></div>`}</div>
+ <div class="panel"><h3>Quem pode entrar</h3><p class="mut sm" style="margin-top:-6px"><b>Administrador</b>: Área da profissional + Editor do site + Usuários. <b>Profissional</b>: somente a Área da profissional (agenda, clientes, serviços…). <b>Cliente</b>: conta criada pelas próprias clientes ao reservar; aqui você pode redefinir a senha delas. Cada pessoa escolhe o próprio modo claro/escuro.</p>
+ ${USERS===null?'<p class="empty">Carregando…</p>':`<div class="tblw"><table class="tbl"><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Tema</th><th>Último acesso</th><th></th></tr></thead><tbody>${L.map(u=>`<tr data-act="editUser" data-id="${u.id}" style="cursor:pointer"><td><b>${esc(u.name)}</b>${u.id===ME.id?' <span class="mut sm">(você)</span>':''}</td><td>${esc(u.email)}${u.phone?`<br><small class="mut">+${esc(u.ddi||'55')} ${esc(u.phone)}</small>`:''}</td><td><span class="bd ${u.role==='admin'?'blue':u.role==='client'?'ok':'mut'}">${roleName(u.role)}</span>${u.active?'':' <span class="bd bad">Inativo</span>'}</td><td>${{auto:'Auto',light:'Claro',dark:'Escuro'}[u.theme||'auto']}</td><td>${esc(u.lastLogin||'—')}</td><td>›</td></tr>`).join('')}</tbody></table></div>`}</div>
  ${CLOUD&&ACTIVITY.length?`<div class="panel"><h3>Atividade recente</h3>${ACTIVITY.slice(0,25).map(a=>`<div class="ri"><div class="tm" style="min-width:74px">${esc(a.at)}</div><div class="tx"><b>${esc(a.user)}</b><span>${esc(a.action)}${a.entity?' · '+esc(a.entity):''}${a.detail?' · '+esc(a.detail):''}</span></div></div>`).join('')}</div>`:''}`};
 }
 function editUser(id){
@@ -893,7 +944,7 @@ function editUser(id){
    try{if(CLOUD)await api('user_delete',{id:ex.id});else state.users=state.users.filter(x=>x.id!==ex.id);await loadUsers()}catch(e){toast(e.message,'bad')}}:null,
   deleteMsg:'Este usuário perderá o acesso imediatamente.',
   html:`<div class="g2"><label class="f"><span>Nome</span><input name="name" value="${esc(u.name)}"></label><label class="f"><span>E-mail (login)</span><input name="email" type="email" value="${esc(u.email)}"></label>
-  <label class="f"><span>Perfil</span><select name="role"><option value="professional" ${u.role==='professional'?'selected':''}>Profissional (só a área da profissional)</option><option value="admin" ${u.role==='admin'?'selected':''}>Administrador (tudo + editor do site)</option></select></label>
+  <label class="f"><span>Perfil</span><select name="role"><option value="professional" ${u.role==='professional'?'selected':''}>Profissional (só a área da profissional)</option><option value="admin" ${u.role==='admin'?'selected':''}>Administrador (tudo + editor do site)</option><option value="client" ${u.role==='client'?'selected':''}>Cliente (só agenda horários)</option></select></label>
   <label class="f"><span>${ex?'Nova senha <small>(vazio = manter)</small>':'Senha <small>(mín. 8)</small>'}</span><input name="pw" type="text" autocomplete="off" placeholder="${ex?'••••••••':'Crie uma senha'}"></label></div>
   <label class="f" style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="active" style="width:auto" ${u.active?'checked':''}><span>Acesso ativo</span></label>`,
   async onSave(form){
@@ -914,7 +965,21 @@ function editUser(id){
    }catch(e){toast(e.message,'bad');return false}
   }});
 }
+/* ---------- conta da cliente ---------- */
+let MY=null;
+async function loadMy(){MY=null;try{MY=(await api('my_appts')).items}catch(e){MY=[]}if(ui.mode==='shop'&&shop.view==='account')renderShop()}
+function accountView(){
+ if(!ME)return '';
+ const up=(MY||[]).filter(a=>a.date>=todayISO()&&!['cancelado','faltou','concluido'].includes(a.status)),past=(MY||[]).filter(a=>!up.includes(a));
+ const row=a=>`<div class="ri"><div class="tm">${hm(a.start)}<small>${fmtShort(a.date).slice(0,5)}</small></div><div class="tx"><b>${esc(a.serviceName)}</b><span>${money(a.price)}${a.deposit>0?' · sinal '+money(a.deposit):''}${a.nfiles?' · comprovante enviado':''}</span></div>${a.deposit>0&&a.status==='pendente'?`<button class="btn sm soft" type="button" data-act="myProof" data-id="${a.id}" data-tok="${a.token}">📎</button>`:''}${badge(a.status)}</div>`;
+ return `<a class="back" href="#/">‹ Voltar ao site</a><div class="pg"><h1>Olá, ${esc(firstName(ME.name))}!</h1>
+ <div class="panel" style="box-shadow:none;border:1px solid var(--line)"><p style="margin:0 0 4px"><b>${esc(ME.name)}</b></p><p class="mut sm" style="margin:0">WhatsApp +${esc(ME.ddi||'55')} ${esc(ME.phone||'')}<br>${esc(ME.email)}</p>
+ <div class="tools" style="margin:14px 0 0"><button class="btn sm soft" type="button" data-act="account">Editar dados / senha / tema</button><button class="btn sm ghost" type="button" data-act="logout">Sair</button></div></div>
+ <h3 style="margin:22px 0 10px">Meus agendamentos</h3>${MY===null?'<p class="empty">Carregando…</p>':!MY.length?'<p class="empty">Você ainda não tem agendamentos. <a class="lnk" href="#/">Escolher um serviço</a></p>':`${up.length?up.map(row).join(''):'<p class="mut sm">Nenhum horário futuro.</p>'}${past.length?`<h4 style="margin:18px 0 8px" class="mut">Anteriores</h4>${past.map(row).join('')}`:''}`}</div>`;
+}
 const AACT_AUTH={
+ authTab(t){renderLogin(t.dataset.v)},
+ async myProof(t){const fs=await pickFiles({multiple:false,accept:'image/*,application/pdf'});try{for(const f of fs){let blob=f;if((f.type||'').startsWith('image/'))try{blob=await resizeImg(f,1600)}catch(e){}if(blob.size>3.2*1024*1024)throw new Error('Arquivo muito grande (máximo 3 MB).');await api('proof',{id:t.dataset.id,token:t.dataset.tok,name:f.name,mime:blob.type||f.type,data:await blobToB64(blob)})}if(fs.length){toast('Comprovante enviado!','ok');loadMy()}}catch(e){toast(e.message||'Não foi possível enviar','bad')}},
  newUser(){if(USERS)editUser()},editUser(t){editUser(t.dataset.id)},account(){accountModal()},logout(){logout()}
 };
 /* ================= Editor do site (somente administrador) ================= */
