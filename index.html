@@ -1472,13 +1472,17 @@ function editBlock(id){
 }
 
 /* ---------- configurações ---------- */
-let ICS=undefined;
+let ICS=undefined,GST=undefined;
 function icsUrl(){return ICS?location.origin+'/api/cal?t='+ICS:''}
 function gcalPanel(){
  if(!CLOUD)return `<div class="panel"><h3>Google Agenda</h3><p class="mut sm" style="margin-top:-6px">Disponível quando o sistema está online (Vercel + Neon).</p></div>`;
+ if(GST===undefined){GST=null;api('gcal_status').then(j=>{GST=j;if(ui.page==='settings')render()}).catch(()=>{GST={enabled:false};if(ui.page==='settings')render()})}
  if(ICS===undefined){ICS=null;api('ics_info').then(j=>{ICS=j.token;if(ui.page==='settings')render()}).catch(()=>{ICS='';if(ui.page==='settings')render()})}
  const u=icsUrl();
- return `<div class="panel"><h3>Google Agenda</h3><p class="mut sm" style="margin-top:-6px">Mostra todos os agendamentos (pendentes e confirmados) no seu Google Agenda. Você adiciona o link uma única vez e depois ele se atualiza sozinho. O Google leva algumas horas para refletir mudanças.</p>
+const L=GST&&GST.last,when=L&&L.at?new Date(L.at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+ const rt=GST===null?'<p class="mut sm">Verificando…</p>':GST.enabled?`<p class="sm" style="margin:0 0 8px"><b style="color:var(--ok,#1fa855)">● Ativa</b> — novos agendamentos, confirmações, mudanças e cancelamentos vão para o Google Agenda na hora.</p>${L&&!L.ok?`<p class="sm" style="color:#c0392b;margin:0 0 8px">Último envio falhou${when?' ('+esc(when)+')':''}: ${esc(L.error||'erro')}</p>`:L?`<p class="mut sm" style="margin:0 0 8px">Último envio: ${esc(when)} · ok</p>`:''}${ME.role==='admin'?'<div class="tools"><button type="button" class="btn sm soft" data-act="gcalAll">🔄 Sincronizar todos os agendamentos agora</button></div>':''}<p class="mut sm" style="margin:6px 0 0">Agenda dedicada: <b>${esc(GST.email)}</b> precisa ter acesso de edição à sua agenda.</p>`:`<p class="sm" style="margin:0 0 6px"><b>Sincronização instantânea ainda não está ligada.</b> Siga o passo a passo "Google Agenda em tempo real" no README e adicione as variáveis <code>GOOGLE_SERVICE_ACCOUNT_JSON</code> e <code>GOOGLE_CALENDAR_ID</code> na Vercel (depois faça Redeploy).</p>`;
+ return `<div class="panel"><h3>Google Agenda — tempo real</h3><p class="mut sm" style="margin-top:-6px">Envia cada agendamento ao Google no instante em que acontece.</p>${rt}</div>
+ <div class="panel"><h3>Google Agenda — link de assinatura</h3><p class="mut sm" style="margin-top:-6px">Alternativa sem configuração, mas o Google leva horas para atualizar. <b>Use só uma das duas opções</b> (tempo real ou link), senão os agendamentos aparecem duplicados.</p>
  ${ICS===null?'<p class="mut sm">Gerando link…</p>':!u?'<p class="mut sm">Não foi possível gerar o link.</p>':`<label class="f"><span>Link da agenda <small>(privado — não compartilhe)</small></span><div class="pix"><span style="flex:1;word-break:break-all;font-size:12px">${esc(u)}</span><button class="btn sm soft" type="button" data-act="icsCopy">Copiar</button></div></label>
  <div class="tools"><a class="btn soft" target="_blank" rel="noopener" href="https://calendar.google.com/calendar/r?cid=${encodeURIComponent(u.replace(/^https?:/,'webcal:'))}">📅 Adicionar ao Google Agenda</a>${ME.role==='admin'?'<button type="button" class="btn sm ghost" data-act="icsReset">Gerar novo link</button>':''}</div>
  <details class="sm mut" style="margin-top:8px"><summary>Se o botão não funcionar</summary><ol style="margin:8px 0 0 18px;padding:0"><li>Abra o Google Agenda no navegador (agenda.google.com).</li><li>Em "Outras agendas", clique em + e escolha <b>Do URL</b>.</li><li>Cole o link acima e confirme.</li></ol></details>`}</div>`;
@@ -1550,6 +1554,7 @@ const AACT={
  async setCover(){const m=await pickPhoto({pub:true});if(m){if(state.profile.cover)await delFile(state.profile.cover.id);state.profile.cover=m;save();render()}},
  async rmCover(){await delFile(state.profile.cover.id);state.profile.cover=null;save();render()},
  icsCopy(){copyText(icsUrl())},
+ async gcalAll(){toast('Enviando…');try{const j=await api('gcal_sync_all',{});toast(j.failed?'Falhou: '+(j.error||'erro'):j.sent+' agendamento(s) enviados',j.failed?'bad':'ok');GST=undefined;render()}catch(e){toast(e.message,'bad');GST=undefined;render()}},
  async icsReset(){if(await confirmDlg('O link atual deixa de funcionar e você precisará adicionar o novo no Google Agenda.','Gerar novo')){try{ICS=(await api('ics_reset',{})).token;render();toast('Novo link gerado','ok')}catch(e){toast(e.message,'bad')}}},
  backup:exportBackup,restore:importBackup,
  async sample(){if(CLOUD)return;if(await confirmDlg('Serviços, clientes e agendamentos atuais serão substituídos pelos de exemplo.','Carregar')){seedSample(state);save();render();gcFiles()}},
