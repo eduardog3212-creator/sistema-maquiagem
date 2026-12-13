@@ -816,8 +816,14 @@ function bookDone(s){
  <div class="btns" style="margin-top:16px">
   ${wa?`<a class="btn wa lg" target="_blank" rel="noopener" href="${waLink(wa,fill(state.msgs.client,v))}">Enviar mensagem no WhatsApp</a>`:''}
   <button class="btn soft" type="button" data-act="proof">📎 Anexar comprovante${a.files.length?` (${a.files.length})`:''}</button>
-  <button class="btn soft" type="button" data-act="ics">📅 Adicionar ao calendário</button>
+  <a class="btn soft" target="_blank" rel="noopener" href="${gcalUrl(a)}">📅 Adicionar ao Google Agenda</a>
+  <button class="btn ghost" type="button" data-act="ics">⬇ Baixar para Apple/Outlook (.ics)</button>
   <button class="btn ghost" type="button" data-act="again">Fazer outro agendamento</button></div></div>`;
+}
+function gcalUrl(a){
+ const dt=(m)=>a.date.replace(/-/g,'')+'T'+pad(Math.floor(m/60))+pad(m%60)+'00';
+ const P=state.profile||{},p=new URLSearchParams({action:'TEMPLATE',text:a.serviceName+' – '+(P.name||'Maquiagem'),dates:dt(a.start)+'/'+dt(a.start+a.duration),ctz:'America/Sao_Paulo',details:'Agendamento de '+a.serviceName+(P.name?' com '+P.name:'')+'.',location:P.address||''});
+ return 'https://calendar.google.com/calendar/render?'+p.toString();
 }
 function downloadICS(a){
  const dt=(iso,m)=>iso.replace(/-/g,'')+'T'+pad(Math.floor(m/60))+pad(m%60)+'00';
@@ -1046,7 +1052,7 @@ async function loadMy(){MY=null;try{MY=(await api('my_appts')).items}catch(e){MY
 function accountView(){
  if(!ME)return '';
  const up=(MY||[]).filter(a=>a.date>=todayISO()&&!['cancelado','faltou','concluido'].includes(a.status)),past=(MY||[]).filter(a=>!up.includes(a));
- const row=a=>`<div class="ri mri"><div class="tm">${hm(a.start)}<small>${fmtShort(a.date).slice(0,5)}</small></div><div class="tx"><b>${esc(a.serviceName)}</b><span>${money(a.price)}${a.deposit>0?' · sinal '+money(a.deposit):''}${a.nfiles?' · comprovante enviado':''}</span></div><div class="racts">${a.status==='pendente'&&!a.nfiles?`<button class="btn sm soft" type="button" data-act="myProof" data-id="${a.id}" data-tok="${a.token}">📎 Anexar comprovante</button>`:''}${badge(a.status)}${canCancel(a)?`<button class="btn sm ghost" type="button" data-act="cancelMy" data-id="${a.id}">Cancelar</button>`:''}</div></div>`;
+ const row=a=>`<div class="ri mri"><div class="tm">${hm(a.start)}<small>${fmtShort(a.date).slice(0,5)}</small></div><div class="tx"><b>${esc(a.serviceName)}</b><span>${money(a.price)}${a.deposit>0?' · sinal '+money(a.deposit):''}${a.nfiles?' · comprovante enviado':''}</span></div><div class="racts">${a.status==='pendente'&&!a.nfiles?`<button class="btn sm soft" type="button" data-act="myProof" data-id="${a.id}" data-tok="${a.token}">📎 Anexar comprovante</button>`:''}${badge(a.status)}${canCancel(a)?`<a class="btn sm ghost" target="_blank" rel="noopener" href="${gcalUrl(a)}">📅 Google Agenda</a><button class="btn sm ghost" type="button" data-act="cancelMy" data-id="${a.id}">Cancelar</button>`:''}</div></div>`;
  return `<a class="back" href="#/">‹ Voltar ao site</a><div class="pg"><h1>Olá, ${esc(firstName(ME.name))}!</h1>
  <div class="panel" style="box-shadow:none;border:1px solid var(--line)"><p style="margin:0 0 4px"><b>${esc(ME.name)}</b></p><p class="mut sm" style="margin:0">WhatsApp +${esc(ME.ddi||'55')} ${esc(ME.phone||'')}<br>${esc(ME.email)}</p>
  <div class="tools" style="margin:14px 0 0"><button class="btn sm soft" type="button" data-act="account">Editar dados / senha / tema</button><button class="btn sm ghost" type="button" data-act="logout">Sair</button></div></div>
@@ -1466,6 +1472,17 @@ function editBlock(id){
 }
 
 /* ---------- configurações ---------- */
+let ICS=undefined;
+function icsUrl(){return ICS?location.origin+'/api/cal?t='+ICS:''}
+function gcalPanel(){
+ if(!CLOUD)return `<div class="panel"><h3>Google Agenda</h3><p class="mut sm" style="margin-top:-6px">Disponível quando o sistema está online (Vercel + Neon).</p></div>`;
+ if(ICS===undefined){ICS=null;api('ics_info').then(j=>{ICS=j.token;if(ui.page==='settings')render()}).catch(()=>{ICS='';if(ui.page==='settings')render()})}
+ const u=icsUrl();
+ return `<div class="panel"><h3>Google Agenda</h3><p class="mut sm" style="margin-top:-6px">Mostra todos os agendamentos (pendentes e confirmados) no seu Google Agenda. Você adiciona o link uma única vez e depois ele se atualiza sozinho. O Google leva algumas horas para refletir mudanças.</p>
+ ${ICS===null?'<p class="mut sm">Gerando link…</p>':!u?'<p class="mut sm">Não foi possível gerar o link.</p>':`<label class="f"><span>Link da agenda <small>(privado — não compartilhe)</small></span><div class="pix"><span style="flex:1;word-break:break-all;font-size:12px">${esc(u)}</span><button class="btn sm soft" type="button" data-act="icsCopy">Copiar</button></div></label>
+ <div class="tools"><a class="btn soft" target="_blank" rel="noopener" href="https://calendar.google.com/calendar/r?cid=${encodeURIComponent(u.replace(/^https?:/,'webcal:'))}">📅 Adicionar ao Google Agenda</a>${ME.role==='admin'?'<button type="button" class="btn sm ghost" data-act="icsReset">Gerar novo link</button>':''}</div>
+ <details class="sm mut" style="margin-top:8px"><summary>Se o botão não funcionar</summary><ol style="margin:8px 0 0 18px;padding:0"><li>Abra o Google Agenda no navegador (agenda.google.com).</li><li>Em "Outras agendas", clique em + e escolha <b>Do URL</b>.</li><li>Cole o link acima e confirme.</li></ol></details>`}</div>`;
+}
 function pSettings(){
  const p=state.profile,M=state.msgs;
  const av=p.avatar?`<img src="${URLS[p.avatar.id]||''}" alt="">`:esc((p.name||'?')[0]);
@@ -1475,7 +1492,7 @@ function pSettings(){
  <div class="tools" style="margin-bottom:16px"><button type="button" class="btn sm soft" data-act="setCover">${p.cover?'Trocar capa':'Adicionar capa'}</button>${p.cover?'<button type="button" class="btn sm danger" data-act="rmCover">Remover capa</button>':''}</div>
  <label class="f"><span>Nome do studio</span><input name="name" value="${esc(p.name)}"></label><div class="g2"><label class="f"><span>Usuário / @</span><input name="handle" value="${esc(p.handle)}"></label><label class="f"><span>Razão social / nome completo</span><input name="legal" value="${esc(p.legal)}"></label><label class="f"><span>CNPJ / CPF</span><input name="cnpj" value="${esc(p.cnpj)}"></label><label class="f"><span>Instagram</span><input name="instagram" value="${esc(p.instagram)}" placeholder="@seuperfil"></label></div>
  <label class="f"><span>WhatsApp da profissional <small>(com DDD · ativa o botão flutuante)</small></span><input name="whatsapp" value="${esc(p.whatsapp)}" placeholder="(14) 99999-9999"></label><label class="f"><span>Endereço do studio</span><input name="address" value="${esc(p.address)}"></label><label class="f"><span>Apresentação <small>(aparece no topo dos serviços)</small></span><textarea name="bio" rows="3">${esc(p.bio)}</textarea></label></div>
- <div class="panel"><h3>Pagamento via Pix</h3><p class="mut sm" style="margin-top:-6px">Ao concluir o agendamento, a cliente vê o QR Code e o Pix copia e cola e precisa anexar o comprovante. O valor cobrado é o sinal (ou o valor total, se o serviço não tiver sinal).</p><label class="f"><span>Chave PIX</span><input name="pix" value="${esc(p.pix)}" placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória"></label><div class="g2"><label class="f"><span>Tipo da chave</span><select name="pixType">${[['auto','Detectar sozinho'],['cpf','CPF'],['cnpj','CNPJ'],['phone','Telefone'],['email','E-mail'],['random','Chave aleatória']].map(([k,l])=>`<option value="${k}" ${(p.pixType||'auto')===k?'selected':''}>${l}</option>`).join('')}</select></label><label class="f"><span>Cidade <small>(aparece no banco)</small></span><input name="pixCity" value="${esc(p.pixCity)}" placeholder="Bauru" maxlength="15"></label></div><label class="f"><span>Nome do recebedor <small>(como no banco · vazio = razão social)</small></span><input name="pixName" value="${esc(p.pixName)}" maxlength="25"></label><label class="f"><span>Texto explicativo</span><textarea name="pixInfo" rows="3">${esc(p.pixInfo)}</textarea></label></div></div>
+ ${gcalPanel()}<div class="panel"><h3>Pagamento via Pix</h3><p class="mut sm" style="margin-top:-6px">Ao concluir o agendamento, a cliente vê o QR Code e o Pix copia e cola e precisa anexar o comprovante. O valor cobrado é o sinal (ou o valor total, se o serviço não tiver sinal).</p><label class="f"><span>Chave PIX</span><input name="pix" value="${esc(p.pix)}" placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória"></label><div class="g2"><label class="f"><span>Tipo da chave</span><select name="pixType">${[['auto','Detectar sozinho'],['cpf','CPF'],['cnpj','CNPJ'],['phone','Telefone'],['email','E-mail'],['random','Chave aleatória']].map(([k,l])=>`<option value="${k}" ${(p.pixType||'auto')===k?'selected':''}>${l}</option>`).join('')}</select></label><label class="f"><span>Cidade <small>(aparece no banco)</small></span><input name="pixCity" value="${esc(p.pixCity)}" placeholder="Bauru" maxlength="15"></label></div><label class="f"><span>Nome do recebedor <small>(como no banco · vazio = razão social)</small></span><input name="pixName" value="${esc(p.pixName)}" maxlength="25"></label><label class="f"><span>Texto explicativo</span><textarea name="pixInfo" rows="3">${esc(p.pixInfo)}</textarea></label></div></div>
  <div><div class="panel"><h3>Mensagens de WhatsApp</h3><p class="mut sm" style="margin-top:-6px">Variáveis: {nome} {servico} {data} {hora} {valor} {sinal} {pix}</p>
  <label class="f"><span>Confirmação (você → cliente)</span><textarea name="m_confirm" rows="5">${esc(M.confirm)}</textarea></label><label class="f"><span>Lembrete (você → cliente)</span><textarea name="m_remind" rows="3">${esc(M.remind)}</textarea></label><label class="f"><span>Mensagem da cliente (cliente → você)</span><textarea name="m_client" rows="3">${esc(M.client)}</textarea></label></div>
  <div class="panel"><h3>Aparência e acesso</h3><p class="mut sm" style="margin-top:-6px">Cor, fontes e layout do site público ficam no <b>Editor do site</b>. Seu modo claro/escuro e senha ficam em <b>Minha conta</b> (clique no seu nome no menu).</p><div class="tools"><button type="button" class="btn soft" data-act="account">Minha conta</button>${ME.role==='admin'?'<a class="btn soft" href="#/admin/site">Editor do site</a>':''}</div></div>
@@ -1532,6 +1549,8 @@ const AACT={
  async rmAvatar(){await delFile(state.profile.avatar.id);state.profile.avatar=null;save();render()},
  async setCover(){const m=await pickPhoto({pub:true});if(m){if(state.profile.cover)await delFile(state.profile.cover.id);state.profile.cover=m;save();render()}},
  async rmCover(){await delFile(state.profile.cover.id);state.profile.cover=null;save();render()},
+ icsCopy(){copyText(icsUrl())},
+ async icsReset(){if(await confirmDlg('O link atual deixa de funcionar e você precisará adicionar o novo no Google Agenda.','Gerar novo')){try{ICS=(await api('ics_reset',{})).token;render();toast('Novo link gerado','ok')}catch(e){toast(e.message,'bad')}}},
  backup:exportBackup,restore:importBackup,
  async sample(){if(CLOUD)return;if(await confirmDlg('Serviços, clientes e agendamentos atuais serão substituídos pelos de exemplo.','Carregar')){seedSample(state);save();render();gcFiles()}},
  async reset(){if(CLOUD)return;if(await confirmDlg('Todos os serviços, clientes, agendamentos, fotos e configurações serão apagados.','Apagar tudo')){await DB.clear('files');await DB.clear('kv');Object.keys(URLS).forEach(k=>delete URLS[k]);state=defaults();ME=null;lsDel(SESS_KEY);save();location.hash='#/';route();toast('Tudo zerado')}}
